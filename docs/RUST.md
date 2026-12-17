@@ -10,7 +10,7 @@
 orbit-ai = { path = "../orbit-ai" }
 ```
 
-次のコードを自分の `src/main.rs` に保存し、`cargo run --release` を実行します。
+ここではREADMEの局面より簡単な、手牌だけの例で呼び出し方を確認します。次のコードを自分の `src/main.rs` に保存し、`cargo run --release` を実行します。
 
 ```rust
 use orbit_ai::{analyze, choose, discard_position, tile_name, DiscardPosition};

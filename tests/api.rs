@@ -89,10 +89,13 @@ fn cli_recovers() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.len(), 5);
     assert!(rows[0]["error"].is_string());
-    assert!(rows[1]["tile"].is_string());
-    assert_eq!(rows[2]["candidates"].as_array().unwrap().len(), 14);
+    for (pair, tile) in rows[1..].chunks_exact(2).zip(["3s", "7s"]) {
+        assert_eq!(pair[0]["tile"], tile);
+        assert_eq!(pair[1]["action"], pair[0]["action"]);
+        assert_eq!(pair[1]["candidates"].as_array().unwrap().len(), 14);
+    }
 }
 
 #[test]
