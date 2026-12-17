@@ -8,7 +8,7 @@ This four-player snapshot uses ordinary public play and the acting player's own 
 | Opponent tenpai | Ordered discards and public response rules in src/river_read.rs adjust empirical prior odds. Handwritten rules were refined using retrospective match statistics. The fitted H116 estimator is excluded. |
 | Empirical priors | Version 0.1.2 uses the Orbit-only estimates in [self_play.rs](src/self_play.rs) for tenpai, discard availability, hand endings, wait types and transfers. See the sample definition below. |
 | Bundled binary data | Five deterministic shanten lookup tables from RiichiEnv/Nyanten. See THIRD_PARTY_NOTICES.md for hashes and licenses. |
-| Examples | Handwritten synthetic hands only. No private comparison positions or replay corpus included. |
+| Examples | The CLI demo uses a synthetic hand. The README illustrates two decisions from evaluation matches against Mortal using public table information and the acting player’s hand. Full match logs are excluded. |
 
 These figures describe historical development records. This package does not reproduce model fitting or provide evidence of playing strength against humans. Redistribution of the historical inputs is outside its scope.
 
