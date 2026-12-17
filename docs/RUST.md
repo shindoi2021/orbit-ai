@@ -1,16 +1,18 @@
-# Rustで麻雀ゲームに組み込む
+# Rust APIガイド
 
-[Orbit AI](../README.md)には、打牌だけを試す入口と、実戦用にゲーム側で局面を組み立てる入口があります。どちらも最終的には、自席から見える局面を表す `Observation` を渡して一手を問い合わせます。
+[Orbit AI](../README.md)は、自分の手牌と卓の公開情報をまとめた `Observation` を受け取り、合法手の中から一手を選びます。打牌だけを試す場合は、14枚の手牌から `Observation` を作成できます。
 
-## まずは一手を選ぶ
+## インストール
 
-自分のプロジェクトと `orbit-ai` を同じ親ディレクトリに置き、自分の `Cargo.toml` の `[dependencies]` に次の行を追加します。
+アプリのプロジェクトと `orbit-ai` を同じ親ディレクトリに配置し、アプリの `Cargo.toml` の `[dependencies]` に次の行を追加します。
 
 ```toml
 orbit-ai = { path = "../orbit-ai" }
 ```
 
-ここではREADMEの局面より簡単な、手牌だけの例で呼び出し方を確認します。次のコードを自分の `src/main.rs` に保存し、`cargo run --release` を実行します。
+## 基本的な使い方
+
+次のコードをアプリの `src/main.rs` に保存し、`cargo run --release` を実行します。
 
 ```rust
 use orbit_ai::{analyze, choose, discard_position, tile_name, DiscardPosition};
@@ -22,54 +24,64 @@ fn main() -> Result<(), orbit_ai::Error> {
 
     let action = choose(&obs, 3)?;
     if let Some(id) = action.tile {
-        println!("Level 3の打牌は {}", tile_name(id));
+        println!("レベル3の打牌は {}", tile_name(id));
     }
 
     let advice = analyze(&obs)?;
     for candidate in &advice.candidates {
         if candidate.action == advice.action {
-            println!("Level 6の推奨手の評価は {}", candidate.summary);
+            println!("レベル6の推奨手の評価は {}", candidate.summary);
         }
     }
     Ok(())
 }
 ```
 
-最初の行は「Level 3の打牌は 9p」です。分析は常にLevel 6で行うため、ほかのレベルが選んだ手の解説として表示する場合は両者の行動が一致するか確認してください。
+最初に「レベル3の打牌は 9p」と表示されます。続く解説はレベル6の推奨手に対するものです。別のレベルで選んだ手にこの解説を添える場合は、両者の選択が一致することを確認してください。
 
-| [関数](../src/lib.rs) | 戻り値（成功時） | 使う場面 |
+| [関数](../src/lib.rs) | 戻り値（成功時） | 用途 |
 | --- | --- | --- |
-| [discard_position](../src/input.rs)(&position) | Observation | 門前14枚から打牌候補だけを用意する |
+| [discard_position](../src/input.rs)(&position) | Observation | 門前の手牌14枚から打牌用の局面を作る |
 | choose(&obs, level) | Action | CPUが実行する行動を1つ選ぶ。levelは1〜6 |
-| analyze(&obs) | Analysis | Level 6のaction、候補別のcandidates、解説のexplanationをまとめて得る |
+| analyze(&obs) | Analysis | レベル6の推奨手（`action`）、候補一覧（`candidates`）、解説（`explanation`）を取得する |
 
-## 対局中の一手を問い合わせる
+## ゲームへの組み込み
 
-たとえば上家が捨てた牌でロンできる場面では、ゲーム側がロン可能と判定し、ロンと見送りを候補にします。AIが選んだ行動を受けて、ゲーム側が精算または次の手番へ進みます。[テストのresponse関数](../tests/api.rs)でこの一往復を確認できます。
+たとえば上家の捨て牌でロンできる場合、ゲーム側は「ロン」と「見送り」を合法手として渡します。AIの選択に応じて、ゲーム側で点数を精算するか、次の手番に進みます。[テストコードの `response` 関数](../tests/api.rs)に具体例があります。
 
-1. **判断する人の視点を作る。** [Observation::new](../vendor/riichienv-core/src/observation/mod.rs) に自分の手牌、各席の河・副露・点数、親、場風、局番号、ドラ表示牌などを渡します。他家の手牌配列は空にし、イベント中の他家の配牌・ツモも伏せます。牌譜を振り返るときも、判断より後の情報は渡しません。
-2. **合法手と履歴を渡す。** ゲーム側で手番、役、フリテンなどを確認し、合法な[Action](../vendor/riichienv-core/src/action.rs)を1〜128件用意します。`obs.with_decision(legal, events)` は合法手とイベント履歴を置き換えた観測を返します。河や手牌の更新は呼び出し側が行います。
-3. **判断を反映する。** `choose` の結果をゲームに適用します。リーチ宣言とその後の打牌は別の判断です。次の判断では状態を更新した観測を使います。
-4. **エラーを処理する。** `Err` の場合は手牌の枚数、物理牌IDの重複、行動者、合法手の構成を確認します。[入力検査](../src/input.rs)は構造上の矛盾の一部を検出します。任意の牌譜の合法性や秘匿性を保証するものではありません。
+1. **自席から見える局面を作成する。** [Observation::new](../vendor/riichienv-core/src/observation/mod.rs) に自分の手牌、各席の河・副露・点数、親、場風、局番号、ドラ表示牌などを渡します。他家の手牌配列は空にし、イベント中の他家の配牌・ツモも伏せます。牌譜を振り返るときも、判断より後の情報は渡しません。
+2. **合法手と履歴を渡す。** ゲーム側で手番、役、フリテンなどを確認し、合法な[Action](../vendor/riichienv-core/src/action.rs)を1〜128件用意します。`obs.with_decision(legal, events)` は合法手とイベント履歴を更新した `Observation` を返します。河や手牌の更新は呼び出し側が行います。
+3. **判断を反映する。** `choose` の結果をゲームに適用します。リーチ宣言とその後の打牌は別の判断です。次の手番では、最新の局面を反映した `Observation` を渡します。
+4. **エラーを処理する。** `Err` の場合は手牌の枚数、物理牌IDの重複、行動者、合法手の構成を確認します。[入力検査](../src/input.rs)は構造上の矛盾の一部を検出します。ルール上の合法性の確認や、他家の手牌を伏せる処理はゲーム側で行ってください。
 
 ### 席と牌の番号
 
-- 席は絶対位置0〜3。行動者 `actor` は自席です。
+- 席番号は0〜3で、視点が変わっても固定です。各行動の `actor` には自席の番号を指定します。
 - 物理牌IDは0〜135。萬子・筒子・索子・字牌の順で、0始まりの牌種番号×4＋個体番号（0〜3）です。赤五は萬・筒・索の順に16・52・88です。
-- 打牌には手牌中のIDを使います。チー・ポンは対象牌と消費2枚、大明槓は対象牌と消費3枚、暗槓は消費4枚、加槓は追加牌と既存ポン3枚を指定します。副露の記録には鳴いた牌を含む全構成牌を入れます。
+- 打牌には手牌にある牌のIDを指定します。チー・ポンは鳴く牌と手牌の2枚、大明槓は鳴く牌と手牌の3枚、暗槓は手牌の4枚、加槓は追加する牌とポンした3枚を指定します。副露の記録には鳴いた牌を含む全構成牌を入れます。
 
 ### 河の順序と他家の反応から聴牌を読む
 
-Level 5・6では、リーチ済みの相手は聴牌確定とします。非リーチの相手にはOrbit AI同士の2,048半荘で集計した[巡目・副露別の統計](../PROVENANCE.md)を使い、副露あり、捨て牌9枚以上、他家リーチありのいずれかなら、[手書きのルール](../src/river_read.rs)で補正します。巡目、最終手出しからのツモ切り、河の中張牌の枚数、リーチ後の押し引きを組み合わせます。倍率は検証対局を見て調整した仮説です。
+レベル5・6では、リーチした相手の聴牌率を100%とします。リーチしていない相手には、Orbit AIの自己対戦2,048半荘から求めた[巡目・副露数別の聴牌率](../PROVENANCE.md)を使います。
 
-- Rustの観測には各席の河と同じ順・長さで `tsumogiri_flags` を設定します。trueがツモ切り、falseが手出しです。副露後は `scene_has_called` を立て、`scene_discards_since_last_call` は鳴き直後の打牌を1とします。
-- `Observation::with_decision` に渡す公開履歴は、現在の局の `start_kyoku` から判断直前までのMJAI文字列の配列です。配牌を含まない開始マーカーだけでも構いません。全員の dahai（actor、pai、tsumogiri）、reach、reach_accepted、chi、pon、daiminkan、ankan、kakan を実際の順に含めます。ツモや相手の手牌は不要です。
+次のいずれかに該当する場合は、[河読みのルール](../src/river_read.rs)で聴牌率を補正します。
+
+- 対象の相手が副露している
+- 対象の相手がすでに9枚以上捨てている
+- ほかのプレイヤーがリーチしている
+
+補正には巡目、最後の手出し以降のツモ切り、河の中張牌の枚数、リーチ後の押し引きを使います。補正の倍率は検証対局をもとに調整しています。
+
+### イベント履歴の設定
+
+- 各席の `tsumogiri_flags` は、その席の捨て牌と同じ順序・枚数で指定します。`true` がツモ切り、`false` が手出しです。副露後は `scene_has_called` を立て、`scene_discards_since_last_call` は鳴き直後の打牌を1とします。
+- `Observation::with_decision` に渡すイベント履歴は、その局の `start_kyoku` から判断直前までのMJAI形式のJSON文字列の配列です。`start_kyoku` の配牌情報は省略できます。全員の dahai（actor、pai、tsumogiri）、reach、reach_accepted、chi、pon、daiminkan、ankan、kakan を実際の順に含めます。ツモや相手の手牌は不要です。
 - 現物は打牌直前までに各リーチ者に通った牌から判定します。複数リーチには共通現物を使います。現物を手から抜いた人が次に現物以外を手出しした場合、すでに通っていた牌を持っている見込みを下げます。続けて無筋を押した場合はこの補正を解除します。残りの牌は自分以外の手牌と山へ再配分します。
-- 履歴と河が一致しない場合は順序を使った推測を止めます。対リーチの `scene_post_threat_*` は打牌数、共通現物数、ツモ切り数を表し、順序がなくても確定できる回数だけ使います。未記録なら0のままにします。簡易CLIは手出し履歴を扱わないため基準値を使います。
+- 履歴と河が一致しない場合、打牌順に基づく推定は行いません。対リーチの `scene_post_threat_*` は打牌数、共通現物数、ツモ切り数を表し、順序がなくても確定できる回数だけ使います。未記録なら0のままにします。CLIには手出しやツモ切りの履歴を指定できません。
 - `analyze` の `explanation.opponentReads` で、各席の `tenpaiProbability`（百分率）、`sceneReasons`、`sceneEvidence` を確認できます。相手の実際の手牌を参照する機能はありません。
 
 読みの考え方には[キンマwebの反射読みの解説](https://kinmaweb.jp/archives/46364)と[麻雀数理研究会の副露聴牌率分析](https://note.com/mahjong_math/n/nd796dcc8e9b3)を参考にしました。記事の数表や学習モデルは収録していません。対戦相手の傾向によって推定精度は変わります。
 
-## 開発時の確認
+## テストとAPIリファレンス
 
 Orbit AIのルートで `cargo test --release --locked` を実行すると、候補の整合性、ロン応答、入力エラー、CLIなどを確認できます。`cargo doc --no-deps --open` で公開型と関数のリファレンスを開けます。
