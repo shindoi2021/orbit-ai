@@ -14,6 +14,8 @@ cargo run --release --locked < examples/hands.jsonl
 
 ## 候補を比較する
 
+![一二三萬、四赤五六筒、二三四七八索、東東に九筒をツモ](images/opening-hand.png)
+
 [冒頭の手牌](../README.md)をドラ表示牌の指定なしで分析します。
 
 ```json

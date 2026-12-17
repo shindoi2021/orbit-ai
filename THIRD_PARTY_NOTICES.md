@@ -659,3 +659,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
+
+## Documentation artwork
+
+The tile faces in `docs/images/` are from [FluffyStuff's Riichi Mahjong Tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). The documentation uses resized faces arranged on tile backgrounds.
