@@ -8,28 +8,23 @@
 cargo run --release --locked < examples/hands.jsonl
 ```
 
-[サンプル](../examples/hands.jsonl)は4行です。1・2行目は下家の最後の捨て牌が三索の局面、3・4行目はそこだけ七索に変えた局面です。それぞれLevel 6の打牌選択（choose）と分析（analyze）を順に実行します。
+[サンプル](../examples/hands.jsonl)の1行目はLevel 6の打牌選択（choose）、2行目は同じ局面の分析（analyze）です。
 
 常駐させる場合は `cargo build --release --locked` の後、標準の出力先なら `./target/release/orbit-ai` を起動します。UTF-8のJSONを1行送るたびに標準出力へJSONが1行返ります。各行は独立し、前の行の手牌や河を引き継ぎません。
 
 ## 候補を比較する
 
-![東一局、親の7巡目。二三四萬、三四赤五筒、三三四五五六七索に七索をツモ。下家の直近の打牌は三索、ドラ表示牌は八萬](images/seventh-turn.png)
+![東一局、親の7巡目。二三四萬・六七八萬・二三四筒・六六筒・二四索に五索をツモ。下家の河に三索が1枚。ドラ表示牌は八萬。](images/seventh-turn.png)
 
-以下は[README](../README.md)の局面の分析入力です。`rivers` は自席が0のこの例では、自分、下家、対面、上家の順です。各席の最新の打牌は右端にあります。
+[README](../README.md)の分析入力です。`rivers` は自席が0のこの例では、自分、下家、対面、上家の順です。各席の最新の打牌は右端にあります。
 
 ```json
-{"op":"analyze","position":{"hand":["2m","3m","4m","3p","4p","5pr","3s","3s","4s","5s","5s","6s","7s","7s"],"player":0,"dealer":0,"roundWind":0,"handIndex":0,"scores":[25000,25000,25000,25000],"doraIndicator":"8m","rivers":[["9m","N","1s","8m","2p","1m"],["1p","W","9s","2m","8p","3s"],["N","9p","1m","C","8s","6p"],["1s","W","9m","2s","4p","5m"]]}}
+{"op":"analyze","position":{"hand":["2m","3m","4m","6m","7m","8m","2p","3p","4p","6p","6p","2s","4s","5s"],"player":0,"dealer":0,"roundWind":0,"handIndex":0,"scores":[25000,25000,25000,25000],"doraIndicator":"8m","rivers":[["9m","N","1s","8p","2p","1m"],["1p","W","9s","2m","8p","3s"],["N","9p","1m","C","8s","6p"],["1s","W","9m","7p","4p","5m"]]}}
 ```
 
-三索と七索のどちらを切っても、索子に二つの順子と雀頭を作る形が残ります。たとえば三索切りなら残る索子は三四五五六七七。四索を引けば「三四五・四五六・七七」、七索を引けば「三四五・五六七・七七」と分けられます。
-
-| 下家の6枚目（rivers[1][5]） | 三索切り → 四・七索待ち | 七索切り → 三・六索待ち | Level 6の選択 |
-| --- | ---: | ---: | --- |
-| 三索（3s） | 5枚 | 4枚 | 三索 |
-| 七索（7s） | 4枚 | 5枚 | 七索 |
-
-表の枚数は `candidates` の `effectiveTiles` です。両候補とも `shantenAfter` が0（聴牌）なので和了形になる牌を数えます。一向聴なら聴牌に進む牌を数えます。山の実数や和了確率は分かりません。AIは[打点や危険度など](DECISIONS.md)も考慮するため、常に最大枚数の候補が選ばれるとは限りません。
+1. `action.tile` は89（通常の五索）、表示用の `tile` は `5s` です。選ばれた候補は `candidates` 内で `action` が一致する行です。
+2. 二索（ID 76）と五索（ID 89）の候補はいずれも `shantenAfter` が0で聴牌です。`effectiveTiles` はそれぞれ7枚と3枚。自分から見えていない待ち牌の数で、他家の手牌や王牌も含み得ます。
+3. 候補の `summary` を比較すると、二索切りは局内和了66%・和了時約6,500点、五索切りは43%・約12,000点です。推奨手の説明は `explanation.handReasons`、比較の考え方は `explanation.policyReasons` で読めます。
 
 - 実際の選択は `action`、表示用の牌名は `tile` に入ります。`candidates` は合法手の入力順で、同じ牌種も1枚ずつ並びます。先頭が推奨手とは限りません。
 - `summary` は候補の要約です。`score` と `dangerScore` は比較指標で、勝率や放銃率として扱えません。`dangerScore` が `null` の場合もあります。
