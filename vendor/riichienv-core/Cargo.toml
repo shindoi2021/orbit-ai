@@ -1,0 +1,14 @@
+# Modified by Orbit AI: only the four-player evaluation and observation subset.
+[package]
+name = "riichienv-core"
+version = "0.4.8"
+edition = "2024"
+license = "Apache-2.0 AND MIT"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+thiserror = "2"
+derive_more = { version = "2", features = ["deref", "deref_mut", "into"] }
