@@ -2,6 +2,11 @@
 
 Offline four-player riichi mahjong decision library and JSON Lines CLI. Rust 2024. No game client, model download, GPU, or network access required for inference. Version 0.1.2.
 
+## 利用ガイド
+
+- [相手読みと統計値の使い方](OPPONENT_READING.md) — 現在局の読み、推定値の意味、相手別の拡張案。0.1.2は局をまたぐ傾向の自動更新や手動設定には未対応です。
+- [統計の出所と集計条件](PROVENANCE.md) · [ライセンス](LICENSE) · [第三者の権利表示](THIRD_PARTY_NOTICES.md)
+
 ## まず試す
 
 RustとCargoがある環境で、このディレクトリから実行します。初回はCargoの依存取得が必要です。
