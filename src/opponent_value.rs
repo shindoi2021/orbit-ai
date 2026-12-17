@@ -95,9 +95,7 @@ impl OpponentProfile {
             strength: 100,
             tile_efficiency: 100,
             defense_literacy: 100,
-            // The production coefficients were calibrated directly on this
-            // model's actions, so any policy entropy is already present in the
-            // calibration reference and must not be discounted a second time.
+            // Neutral comparison profile. Product priors now come from Orbit self-play.
             deception: 0,
             speed_bias: 0,
             value_bias: 0,

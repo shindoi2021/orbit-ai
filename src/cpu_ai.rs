@@ -4764,48 +4764,8 @@ fn inferred_effective_live_copies(
         .sum()
 }
 
-/// Per-hidden-copy probability that a tile type appears in the relevant
-/// opponent discard window.  These maximum-likelihood rates were frozen from
-/// 44 wall seeds / 264 hanchan / 151,649 actor cycles of the corrected D020
-/// baseline.  Rows are own discard 1-4, 5-8, 9-12, and 13+; columns are ranks
-/// 1-9 plus honors.  `any` is used for pon, `upstream` for chi.
-const CALL_ANY_OPPONENT_PER_COPY: [[f64; 10]; 4] = [
-    [
-        0.040389, 0.019759, 0.010254, 0.010134, 0.007932, 0.008619, 0.010242, 0.018167, 0.038157,
-        0.066362,
-    ],
-    [
-        0.044896, 0.033415, 0.022335, 0.019144, 0.016119, 0.018961, 0.022395, 0.031575, 0.042302,
-        0.049381,
-    ],
-    [
-        0.053689, 0.036425, 0.025173, 0.021642, 0.018132, 0.020774, 0.024848, 0.033740, 0.051043,
-        0.058008,
-    ],
-    [
-        0.065582, 0.042684, 0.030054, 0.024856, 0.018610, 0.024468, 0.029880, 0.042350, 0.062736,
-        0.079475,
-    ],
-];
-
-const CALL_UPSTREAM_PER_COPY: [[f64; 10]; 4] = [
-    [
-        0.013596, 0.007055, 0.003726, 0.003725, 0.002850, 0.003084, 0.003802, 0.006644, 0.013079,
-        0.022424,
-    ],
-    [
-        0.015193, 0.011412, 0.007698, 0.006497, 0.005574, 0.006440, 0.007701, 0.010725, 0.014319,
-        0.016225,
-    ],
-    [
-        0.017940, 0.011929, 0.008427, 0.007230, 0.006266, 0.007042, 0.008326, 0.011351, 0.016608,
-        0.019037,
-    ],
-    [
-        0.020474, 0.013803, 0.009646, 0.008182, 0.006032, 0.007946, 0.009647, 0.013686, 0.019601,
-        0.024931,
-    ],
-];
+// Per hidden copy, by discard phase and rank (last column: honors).
+use crate::self_play::{self, CALL_ANY_OPPONENT_PER_COPY, CALL_UPSTREAM_PER_COPY};
 
 fn calibrated_call_progress_probability(
     observation: &Observation,
@@ -6516,11 +6476,7 @@ fn full_completion_match_utility_internal_mode(
         }
     }
 
-    // H028's 96-hanchan control logs provide this public-state prior: when a
-    // different player wins, the uninvolved player loses 1,209 points on
-    // average (zero on ron, larger on tsumo), while the winner gains 7,261.
-    // Rounded values keep the branch zero-sum and avoid pretending the exact
-    // ron/tsumo mix is known for every future cycle.
+    // Self-play transfers exclude table deposits, handled separately below.
     if projection.other_win > 0.0 {
         let winner_shares = opponent_other_win_target_shares(observation, action, decision);
         for winner in 0..4 {
@@ -6528,11 +6484,11 @@ fn full_completion_match_utility_internal_mode(
                 continue;
             }
             let mut scores = outcome_context.scores;
-            scores[player] = scores[player].saturating_sub(1_200);
-            scores[winner] = scores[winner].saturating_add(7_200);
+            scores[player] = scores[player].saturating_sub(self_play::OTHER_LOSS);
+            scores[winner] = scores[winner].saturating_add(self_play::OTHER_GAIN);
             for target in 0..4 {
                 if target != player && target != winner {
-                    scores[target] = scores[target].saturating_sub(3_000);
+                    scores[target] = scores[target].saturating_sub((self_play::OTHER_GAIN - self_play::OTHER_LOSS) / 2);
                 }
             }
             abstract_planning::append_deposit_outcome(
@@ -7717,7 +7673,7 @@ fn rollout_deal_in_share(
 }
 
 /// H029 replaces H028's table-wide danger scalar with a public-state forecast
-/// for each opponent.  Tenpai probability is frozen from H012's held-out
+/// for each opponent.  Tenpai probability is estimated from Orbit self-play
 /// calibration by meld count and future turn; the candidate tile then changes
 /// only the conditional wait exposure.  The calibrated opponent-win hazard is
 /// still owned by `completion_cycle_calibration`, so this function only splits
@@ -7738,7 +7694,7 @@ fn rollout_deal_in_distribution(
 }
 
 /// Public-state probability that the tile being discarded is a ron tile now.
-/// A declared riichi uses the held-out H093/H094 type-level calibration. For a
+/// A declared riichi uses the self-play type-level calibration. For a
 /// non-riichi hand, public tenpai probability is multiplied by the same
 /// normalized wait support and a transparent yaku-availability shrinkage.
 /// Opponents are combined as a union; target shares only allocate that mass.
@@ -7772,7 +7728,7 @@ fn rollout_direct_ron_distribution(
                 if support <= f64::EPSILON {
                     0.0
                 } else {
-                    (2.0 * support / total_support).clamp(0.001, 0.95)
+                    (self_play::WAIT_TYPES * support / total_support).clamp(0.001, 0.95)
                 }
             }
         } else {
@@ -7786,7 +7742,7 @@ fn rollout_direct_ron_distribution(
                 if support <= f64::EPSILON {
                     0.0
                 } else {
-                    (2.0 * support / total_support).clamp(0.001, 0.35)
+                    (self_play::WAIT_TYPES * support / total_support).clamp(0.001, 0.35)
                 }
             };
             let yaku_availability = if observation.melds[target].is_empty() {
@@ -7934,12 +7890,7 @@ fn legacy_public_tenpai_probability(
         9..=11 => 2,
         _ => 3,
     };
-    match observation.melds[target].len() {
-        0 => [0.005, 0.028, 0.055, 0.100][phase],
-        1 => [0.044, 0.187, 0.414, 0.408][phase],
-        2 => [0.163, 0.453, 0.553, 0.530][phase],
-        _ => 0.780,
-    }
+    self_play::TENPAI[observation.melds[target].len().min(3)][phase]
 }
 
 fn log_odds(probability: f64) -> f64 {
@@ -10144,9 +10095,7 @@ fn tenpai_wait_profile(
     (profile.tsumo_live_copies > 0.01 || profile.ron_public_copies > 0.01).then_some(profile)
 }
 
-/// Frozen from 80 calibration wall seeds (`967000...967079`) and 285,653
-/// discard cycles. The route and discard-number bucket are public before the
-/// action; candidate-specific legal waits rescale the ron anchor below.
+/// Orbit self-play frequency from a discard until the next draw or call.
 fn completion_cycle_calibration(
     observation: &Observation,
     route: CompletionRoute,
@@ -10164,10 +10113,10 @@ fn completion_cycle_calibration(
         9..=12 => 2,
         _ => 3,
     };
-    let closed_opponent_win = [0.002_385, 0.032_686, 0.099_620, 0.141_538][bucket];
-    let riichi_opponent_win = [0.002_000, 0.033_102, 0.082_216, 0.098_967][bucket];
-    let closed_exhaustive = [0.0, 0.0, 0.0, 0.096_084][bucket];
-    let riichi_exhaustive = [0.0, 0.0, 0.0, 0.094_215][bucket];
+    let closed_opponent_win = self_play::OPPONENT[0][bucket];
+    let riichi_opponent_win = self_play::OPPONENT[2][bucket];
+    let closed_exhaustive = self_play::EXHAUSTIVE[0][bucket];
+    let riichi_exhaustive = self_play::EXHAUSTIVE[2][bucket];
     let response = match route {
         CompletionRoute::Riichi => {
             riichi_opponent_response_probability(observation, future_cycle, decision)
@@ -10179,7 +10128,7 @@ fn completion_cycle_calibration(
     };
     let opponent_win = match route {
         CompletionRoute::Closed => closed_opponent_win,
-        CompletionRoute::Open => [0.003_344, 0.031_010, 0.092_852, 0.139_273][bucket],
+        CompletionRoute::Open => self_play::OPPONENT[1][bucket],
         // A public riichi is a strategic signal. The empirical riichi branch is
         // the full-response endpoint; opponents already in riichi or strongly
         // committed to tenpai cannot make that best response, so interpolate
@@ -10190,24 +10139,19 @@ fn completion_cycle_calibration(
     };
     let exhaustive = match route {
         CompletionRoute::Closed => closed_exhaustive,
-        CompletionRoute::Open => [0.0, 0.0, 0.0, 0.083_967][bucket],
+        CompletionRoute::Open => self_play::EXHAUSTIVE[1][bucket],
         CompletionRoute::Riichi | CompletionRoute::RiichiEvidence => {
             closed_exhaustive + (riichi_exhaustive - closed_exhaustive) * response
         }
     };
     let other_end = opponent_win + exhaustive;
-    let riichi_ron_reference = [0.015_086, 0.048_306, 0.053_061, 0.052_479][bucket];
-    let closed_ron_reference = riichi_ron_reference * 1.25;
-    let reference_ron = if matches!(
-        route,
-        CompletionRoute::Riichi | CompletionRoute::RiichiEvidence
-    ) {
-        // Folding also makes our ron less likely. This is the price of the same
-        // deterrence that suppresses opponents' wins; counting only the latter
-        // would double-count riichi's strategic benefit.
-        closed_ron_reference + (riichi_ron_reference - closed_ron_reference) * response
-    } else {
-        closed_ron_reference
+    let reference_ron = match route {
+        CompletionRoute::Closed => self_play::RON[0][bucket],
+        CompletionRoute::Open => self_play::RON[1][bucket],
+        CompletionRoute::Riichi | CompletionRoute::RiichiEvidence => {
+            let closed = self_play::RON[0][bucket];
+            closed + (self_play::RON[2][bucket] - closed) * response
+        }
     };
     CompletionCycleCalibration {
         other_end_before_next_draw: other_end,
@@ -10305,7 +10249,7 @@ fn riichi_opponent_response_breakdown(
 
         let target_response = baseline;
         // H157 changes only opponent response heterogeneity. Tenpai, danger,
-        // direct-ron and the 80-wall mean terminal calibration are untouched.
+        // direct-ron and the self-play mean terminal calibration are untouched.
         by_target[target] = target_response;
         response += target_response;
     }
@@ -10368,7 +10312,7 @@ fn candidate_ron_hazard(
     if ron_public_copies <= 0.01 || ron_wait_types <= 0.01 || furiten_share >= 0.999 {
         return 0.0;
     }
-    let copy_scale = (ron_public_copies / 5.5).sqrt().clamp(0.20, 1.80);
+    let copy_scale = (ron_public_copies / self_play::WAIT_COPIES).sqrt().clamp(0.20, 1.80);
     let type_scale = (0.85 + ron_wait_types.min(4.0) * 0.15).clamp(0.85, 1.45);
     (calibration.reference_ron_before_next_draw
         * copy_scale
@@ -11234,17 +11178,6 @@ fn danger_explanation_snapshots(
         .collect()
 }
 
-/// Converts the relative wait-support posterior into a calibrated probability
-/// for a tile that is actually available in Orbit's hand. Complete-information
-/// replay evaluation fixed the expected live wait-type prior at 2.0; the same
-/// value was stable across the 935000, 937000, and 981249-981256 wall groups.
-/// Only riichi opponents receive a value because their tenpai and yaku are
-/// public facts. Genbutsu remains an exact 100% pass for ron.
-/// Calibrated type-level ron probability for a single physical discard.
-///
-/// This is deliberately kept as an f64 internal primitive. The navigator's
-/// integer pass percentage is only a presentation wrapper; candidate policies
-/// must not make decisions from the rounded value.
 /// Tile types another player discarded after `target` declared riichi. The
 /// riichi hand is permanently furiten on every such type, so they are public
 /// genbutsu (the tutorial teaches this; the engine enforces it). Only public
@@ -11401,7 +11334,7 @@ fn riichi_ron_probability(
     if candidate_support <= f64::EPSILON {
         return Some(0.0);
     }
-    Some((2.0 * candidate_support / total_support).clamp(0.001, 0.95))
+    Some((self_play::WAIT_TYPES * candidate_support / total_support).clamp(0.001, 0.95))
 }
 
 fn riichi_pass_probability(

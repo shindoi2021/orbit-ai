@@ -9,6 +9,7 @@ mod cpu_policy;
 #[allow(dead_code)]
 mod opponent_value;
 mod river_read;
+mod self_play;
 #[cfg(test)]
 mod river_read_tests;
 #[allow(dead_code)]

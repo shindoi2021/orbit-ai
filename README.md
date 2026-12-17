@@ -1,6 +1,6 @@
 # Orbit AI
 
-Offline four-player riichi mahjong decision library and JSON Lines CLI. Rust 2024. No game client, model download, GPU, or network access required for inference. Version 0.1.1.
+Offline four-player riichi mahjong decision library and JSON Lines CLI. Rust 2024. No game client, model download, GPU, or network access required for inference. Version 0.1.2.
 
 ## まず試す
 
@@ -56,7 +56,7 @@ Orbit AI source uses [Apache-2.0](LICENSE). Keep [third-party notices](THIRD_PAR
 
 ## 河の順序と他家の反応から聴牌を読む
 
-Level 5・6では、リーチ済みの相手は聴牌確定とします。非リーチの相手には従来の巡目・副露別の統計を使い、副露あり、捨て牌9枚以上、他家リーチありのいずれかなら、[手書きのルール](src/river_read.rs)で補正します。巡目、最終手出しからのツモ切り、河の中張牌の枚数、リーチ後の押し引きを組み合わせます。倍率は検証対局を見て調整した仮説です。
+Level 5・6では、リーチ済みの相手は聴牌確定とします。非リーチの相手にはOrbit AI同士の2,048半荘で集計した[巡目・副露別の統計](PROVENANCE.md)を使い、副露あり、捨て牌9枚以上、他家リーチありのいずれかなら、[手書きのルール](src/river_read.rs)で補正します。巡目、最終手出しからのツモ切り、河の中張牌の枚数、リーチ後の押し引きを組み合わせます。倍率は検証対局を見て調整した仮説です。
 
 - Rustの観測には各席の河と同じ順・長さで `tsumogiri_flags` を設定します。trueがツモ切り、falseが手出しです。副露後は `scene_has_called` を立て、`scene_discards_since_last_call` は鳴き直後の打牌を1とします。
 - `Observation::with_decision` に渡す公開履歴は、現在の局の `start_kyoku` から判断直前までのMJAI文字列の配列です。配牌を含まない開始マーカーだけでも構いません。全員の dahai（actor、pai、tsumogiri）、reach、reach_accepted、chi、pon、daiminkan、ankan、kakan を実際の順に含めます。ツモや相手の手牌は不要です。
@@ -64,4 +64,4 @@ Level 5・6では、リーチ済みの相手は聴牌確定とします。非リ
 - 履歴と河が一致しない場合は順序を使った推測を止めます。対リーチの `scene_post_threat_*` は打牌数、共通現物数、ツモ切り数を表し、順序がなくても確定できる回数だけ使います。未記録なら0のままにします。簡易CLIは手出し履歴を扱わないため基準値を使います。
 - `analyze` の `explanation.opponentReads` で、各席の `tenpaiProbability`（百分率）、`sceneReasons`、`sceneEvidence` を確認できます。相手の実際の手牌を参照する機能はありません。
 
-読みの考え方には[キンマwebの反射読みの解説](https://kinmaweb.jp/archives/46364)と[麻雀数理研究会の副露聴牌率分析](https://note.com/mahjong_math/n/nd796dcc8e9b3)を参考にしました。記事の数表や学習モデルは収録していません。本版の対局の強さは未検証です。
+読みの考え方には[キンマwebの反射読みの解説](https://kinmaweb.jp/archives/46364)と[麻雀数理研究会の副露聴牌率分析](https://note.com/mahjong_math/n/nd796dcc8e9b3)を参考にしました。記事の数表や学習モデルは収録していません。対戦相手の傾向によって推定精度は変わります。
