@@ -1,72 +1,55 @@
 # Orbit AI
 
-Offline four-player riichi mahjong decision library and JSON Lines CLI. Rust 2024. No game client, model download, GPU, or network access required for inference. Version 0.1.2.
+**Orbit AIは、四人打ちのリーチ麻雀で「次に何をするか」を選び、その理由を日本語で説明できるAIです。** 麻雀ゲーム「RIICHI ORBIT」の対戦相手や打牌アドバイスに使う思考部分を、ほかのアプリや手元のプログラムでも使えるように切り出しました。
 
-## 利用ガイド
+たとえば、東一局の親で次の手牌に九筒をツモったとします。
 
-- [相手読みと統計値の使い方](OPPONENT_READING.md) — 現在局の読み、推定値の意味、相手別の拡張案。0.1.2は局をまたぐ傾向の自動更新や手動設定には未対応です。
-- [統計の出所と集計条件](PROVENANCE.md) · [ライセンス](LICENSE) · [第三者の権利表示](THIRD_PARTY_NOTICES.md)
+| 萬子 | 筒子 | 索子 | 字牌 | ツモ |
+| --- | --- | --- | --- | --- |
+| 一二三 | 四赤五六 | 二三四 七八 | 東東 | 九筒 |
 
-## まず試す
+**Orbit AIの選択は九筒切り。** 萬子・筒子・索子に順子が一つずつ、東の対子が一つ残り、七八索が六索・九索を待つ聴牌になります。この例では、見えている牌を除いて両方合わせて8枚が和了形を作ります。分析機能を使うと、ほかの牌を切った場合の向聴数や受け入れ枚数も比較できます。
 
-RustとCargoがある環境で、このディレクトリから実行します。初回はCargoの依存取得が必要です。
+## 何を作れますか？
+
+| 作りたいもの | Orbit AIに渡すもの | 受け取れるもの |
+| --- | --- | --- |
+| 「何切る？」練習ツール | 14枚の手牌、必要に応じて河やドラ表示牌 | 推奨する打牌、候補ごとの評価、日本語の解説 |
+| 麻雀ゲームのCPU対戦相手 | 自分の手牌、卓の公開情報、ゲーム側が判定した合法手 | 打牌・鳴き・リーチ・和了・見送りなどから選んだ一手 |
+| 牌譜の振り返りツール | その人が判断した時点で見えていた局面 | 候補の比較、他家の聴牌推定とその根拠 |
+
+Orbit AIが担当するのは**一回の判断**です。対局を進める場合は、呼び出し側で配牌、ツモ、合法手の判定、点数の精算を行います。三人麻雀には対応していません。
+
+手牌の形や局面に応じたルール、自己対戦から集計した統計値、先の展開のシミュレーションを組み合わせて判断します。ビルド後は端末内で動作し、モデルのダウンロード、APIキー、GPU、推論用サーバーは不要です。
+
+## 最初の一手を試す
+
+Rust 2024に対応したRustとCargoを用意し、このリポジトリのルートで実行します。初回は依存パッケージの取得とコンパイルに時間がかかります。
 
 ```sh
-cargo test --release --locked
-cargo run --release --locked < examples/hands.jsonl
-cargo doc --no-deps --open
+cargo run --release --locked <<'JSON'
+{"op":"choose","level":3,"position":{"hand":["1m","2m","3m","4p","5pr","6p","2s","3s","4s","7s","8s","E","E","9p"]}}
+JSON
 ```
 
-### JSON Lines
-
-標準入力1行につき標準出力1行。常駐プロセスとして利用できます。UTF-8で次のように送ります。
+`m` は萬子、`p` は筒子、`s` は索子です。`5pr` は赤五筒、`E` は東、最後の `9p` がツモった九筒です。上の手牌に対する0.1.2の出力は次のとおりです。
 
 ```json
-{"op":"choose","level":3,"position":{"hand":["1m","2m","3m","4p","5pr","6p","2s","3s","4s","7s","8s","E","E","9p"]}}
+{"action":{"action_type":"Discard","actor":0,"consume_tiles":[],"tile":68},"tile":"9p"}
 ```
 
-- `choose` は level 1〜6 が必須。戻り値の `tile` は打牌名、`action` は物理牌IDを含む行動です。
-- `analyze` は level を省きます。Level 6の選択に加えて `candidates` と日本語の `explanation` を返します。入力不備は `{"error":"..."}` を返し、次の行へ進みます。
-- `hand` は最後をツモ牌とした14枚。数牌は1〜9と m/p/s、赤は 5mr/5pr/5sr 各1枚、字牌は E/S/W/N/P/F/C。通常の五は各3枚です。
-- 任意項目の `player`、`dealer`、`roundWind`、`handIndex` は0始まりの0〜3で既定値0。風は東南西北の順です。`scores` は席順の4整数で初期値は各25000。`rivers` は同じ席順の4つの牌名配列で古い順です。`doraIndicator` はドラ表示牌1枚。省略した河や表示牌は未知として扱い、残り枚数は69から河の合計枚数を引きます。
-- CLIは全員門前・立直なしの打牌練習専用。和了、立直、槓は候補に含みません。入力は各行独立でMJAI対局イベントを逐次処理する機能はありません。
+画面に表示する牌名は外側の **`tile`（9p）** です。`action` の中の `tile`（68）は、同じ九筒が4枚あるうちの1枚を区別する番号です。
 
-### Rust
+解説も見たい場合は、入力の `"op":"choose","level":3` を `"op":"analyze"` に置き換えます。詳しい読み方は[同じ手牌の分析例](docs/CLI.md#候補を比較する)にまとめました。
 
-別プロジェクトの Cargo.toml の `[dependencies]` に `orbit-ai = { path = "../orbit-ai" }` を追加します。ディレクトリ名に合わせて調整してください。
+## 使い方を選ぶ
 
-```rust
-use orbit_ai::{choose, analyze, discard_position, DiscardPosition};
-fn main() -> Result<(), orbit_ai::Error> {
-    let tiles = ["1m","2m","3m","4p","5pr","6p","2s","3s","4s","7s","8s","E","E","9p"];
-    let obs = discard_position(&DiscardPosition::new(tiles.map(String::from).to_vec()))?;
-    println!("{:?}", choose(&obs, 3)?);
-    println!("{}", analyze(&obs)?.explanation);
-    Ok(())
-}
-```
+- **手牌を入力して試す** → [コマンドラインの使い方](docs/CLI.md)。全員門前・リーチなしの打牌練習用。ほかの言語からも標準入力と標準出力で呼び出せます。
+- **ゲームや牌譜ビューアに組み込む** → [Rust APIガイド](docs/RUST.md)。鳴きやリーチを扱う場合や、手出しの順序を読み取りたい場合はこちらです。
+- **なぜその一手を選ぶか知りたい** → [判断の仕組みと検証結果](docs/DECISIONS.md) · [相手の聴牌や打ち筋をどう読むか](OPPONENT_READING.md)
 
-実戦では信頼できる四人麻雀エンジンが `Observation::new` で観測を作り、合法手を指定します。`with_decision` は合法手とイベント履歴を置き換えます。ロン応答は [テスト](tests/api.rs) を参照してください。
+## バージョンとライセンス
 
-- 席は絶対位置0〜3、物理牌IDは0〜135。萬・筒・索・字の順に牌種番号×4＋個体番号です。赤は16/52/88。副露は全構成牌を含めます。相手の手牌配列は空にし、相手の配牌とツモをイベント内でも伏せてください。
-- 全行動の actor は自席。打牌は手牌中のID、チー・ポンは対象牌と消費2枚、大明槓は消費3枚、暗槓は4枚、加槓は追加牌と既存ポン3枚。立直宣言と打牌は別の判断です。役・フリテン・手番・情報の秘匿はホストの責務です。構造検査のみ行うため、外部入力をそのまま完全な観測として渡さないでください。
-- 候補は入力順で同種の牌も個別です。score と dangerScore は比較指標です。確率や順位は表しません。最終判断には action を使用してください。解説の内部キーは試験的です。
-- 三麻、特殊装備、ゲーム進行、対戦サーバーは対象外です。元のゲームと独立したソース一式で、アプリの自動更新とは連動しません。
+0.1.2はソースから利用するプレビュー版です。Cargoレジストリへの公開は無効にしています。RIICHI ORBIT本体の更新とは独立しています。
 
-## Provenance and licensing
-
-The policy combines explicit rules, lookahead, empirical calibration and handwritten river-reading rules. Match data involving Mortal informed development. We do not ship Mortal, match logs, teacher policies or Q-value files. See [provenance](PROVENANCE.md).
-
-Orbit AI source uses [Apache-2.0](LICENSE). Keep [third-party notices](THIRD_PARTY_NOTICES.md) and the licenses under vendor when redistributing. This preview is configured for local use with registry publication disabled.
-
-## 河の順序と他家の反応から聴牌を読む
-
-Level 5・6では、リーチ済みの相手は聴牌確定とします。非リーチの相手にはOrbit AI同士の2,048半荘で集計した[巡目・副露別の統計](PROVENANCE.md)を使い、副露あり、捨て牌9枚以上、他家リーチありのいずれかなら、[手書きのルール](src/river_read.rs)で補正します。巡目、最終手出しからのツモ切り、河の中張牌の枚数、リーチ後の押し引きを組み合わせます。倍率は検証対局を見て調整した仮説です。
-
-- Rustの観測には各席の河と同じ順・長さで `tsumogiri_flags` を設定します。trueがツモ切り、falseが手出しです。副露後は `scene_has_called` を立て、`scene_discards_since_last_call` は鳴き直後の打牌を1とします。
-- `Observation::with_decision` に渡す公開履歴は、現在の局の `start_kyoku` から判断直前までのMJAI文字列の配列です。配牌を含まない開始マーカーだけでも構いません。全員の dahai（actor、pai、tsumogiri）、reach、reach_accepted、chi、pon、daiminkan、ankan、kakan を実際の順に含めます。ツモや相手の手牌は不要です。
-- 現物は打牌直前までに各リーチ者に通った牌から判定します。複数リーチには共通現物を使います。現物を手から抜いた人が次に現物以外を手出しした場合、すでに通っていた牌を持っている見込みを下げます。続けて無筋を押した場合はこの補正を解除します。残りの牌は自分以外の手牌と山へ再配分します。
-- 履歴と河が一致しない場合は順序を使った推測を止めます。対リーチの `scene_post_threat_*` は打牌数、共通現物数、ツモ切り数を表し、順序がなくても確定できる回数だけ使います。未記録なら0のままにします。簡易CLIは手出し履歴を扱わないため基準値を使います。
-- `analyze` の `explanation.opponentReads` で、各席の `tenpaiProbability`（百分率）、`sceneReasons`、`sceneEvidence` を確認できます。相手の実際の手牌を参照する機能はありません。
-
-読みの考え方には[キンマwebの反射読みの解説](https://kinmaweb.jp/archives/46364)と[麻雀数理研究会の副露聴牌率分析](https://note.com/mahjong_math/n/nd796dcc8e9b3)を参考にしました。記事の数表や学習モデルは収録していません。対戦相手の傾向によって推定精度は変わります。
+Orbit AIのコードは[Apache License 2.0](LICENSE)で提供します。再配布時は[第三者の権利表示](THIRD_PARTY_NOTICES.md)とvendor内のライセンスも確認してください。統計の生成条件やMortalを使った過去の検証については[データと実装の由来](PROVENANCE.md)を参照してください。

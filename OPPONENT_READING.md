@@ -6,8 +6,8 @@
 
 | やりたいこと | 0.1.2での方法 |
 | --- | --- |
-| 手牌から打牌を試す | [簡易CLI](README.md#json-lines)を使う。各行は独立し、副露・リーチ・手出し履歴は入力できない |
-| 対局中の他家の反応も読む | Rustの `choose` にLevel 5か6を指定し、[現在局の公開履歴](README.md#河の順序と他家の反応から聴牌を読む)を含む観測を渡す |
+| 手牌から打牌を試す | [簡易CLI](docs/CLI.md)を使う。各行は独立し、副露・リーチ・手出し履歴は入力できない |
+| 対局中の他家の反応も読む | Rustの `choose` にLevel 5か6を指定し、[現在局の公開履歴](docs/RUST.md#河の順序と他家の反応から聴牌を読む)を含む観測を渡す |
 | 推定の根拠を確認する | Rustの `analyze` が返すLevel 6の `explanation.opponentReads` で `tenpaiProbability`（%）、`sceneReasons`、`sceneEvidence` を見る |
 | 特定の相手の傾向を設定する、過去の局から自動更新する | 未対応。公開APIにもCLIにも指定項目はない |
 
