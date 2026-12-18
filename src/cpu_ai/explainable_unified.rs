@@ -8,6 +8,9 @@
 
 use super::*;
 
+#[path = "level7.rs"]
+pub(super) mod level7;
+
 const POLICY_ENV: &str = "RIICHI_ORBIT_BENCHMARK_EXPLAINABLE_UNIFIED_POLICY";
 const STYLE_ENV: &str = "RIICHI_ORBIT_BENCHMARK_EXPLAINABLE_UNIFIED_STYLE";
 const INTENSITY_ENV: &str = "RIICHI_ORBIT_BENCHMARK_EXPLAINABLE_UNIFIED_STYLE_INTENSITY";
@@ -1260,6 +1263,12 @@ pub(super) fn choose_action(
         return actions.first().cloned();
     }
 
+    if decision.capabilities.level == CpuStrengthLevel::Level7
+        && let Some(action) = level7::last_discard(observation, decision, actions)
+    {
+        return Some(action);
+    }
+
     let draw_decision = actions
         .iter()
         .any(|action| action.action_type == ActionType::Discard);
@@ -1370,6 +1379,11 @@ pub(super) fn choose_action(
     let selected = early_public_dominance_override(observation, decision, &evaluations, selected);
     let selected =
         threat_terminal_dominance_override(observation, decision, neutral, &evaluations, selected);
+    let selected = if decision.capabilities.level == CpuStrengthLevel::Level7 {
+        level7::select(observation, decision, &evaluations, selected)
+    } else {
+        selected
+    };
 
     Some(evaluations[selected].action.clone())
 }
@@ -6946,6 +6960,9 @@ fn confirm_draw_shortlist(
         });
     }
 
+    if decision.capabilities.level == CpuStrengthLevel::Level7 {
+        level7::confirm_alternative(observation, decision, evaluations, &mut shortlist);
+    }
     for (index, evaluation) in evaluations.iter_mut().enumerate() {
         if evaluation.projection.is_some() {
             evaluation.eligible_for_selection = shortlist.contains(&index);
@@ -7373,6 +7390,13 @@ fn select_post_call_discard(
         )
         .reverse()
     });
+    if decision.capabilities.level == CpuStrengthLevel::Level7
+        && let Some(index) = level7::ready_after_call(observation, decision, &candidates)
+    {
+        let count = candidates.len();
+        let (action, evaluation) = candidates.remove(index);
+        return Some((action, evaluation, count));
+    }
     let preserve_product_call = matches!(
         mode,
         CallSequenceMode::ConservativeFrontierV2

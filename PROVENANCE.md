@@ -12,6 +12,10 @@ This four-player snapshot uses ordinary public play and the acting player's own 
 
 These figures describe historical development records. This package does not reproduce model fitting or provide evidence of playing strength against humans. Redistribution of the historical inputs is outside its scope.
 
+## Level 7 development
+
+Comparisons with Miai C and Mortal informed the hand-written rules for Level 7. The empirical priors in `src/self_play.rs` remain unchanged. The engine runs locally without either opponent. Their model files, outputs and full match logs are excluded from the distribution. See the [evaluation summary](docs/LEVEL7.md#対戦による評価) for the tested opponents and limitations.
+
 ## Version 0.1.2 calibration
 
 All four seats ran the frozen Orbit AI 0.1.1 Level 2 policy with default profiles. We used 2,048 simulated full matches (seeds 202612179000 through 202612181047), 24,527 hands and 1,268,382 discard windows. The next 128 seeds were held out. Each seat received only its own hand and public observations. The simulator recorded hidden information separately to label outcomes. No Mortal log, decision, weight or human game record entered the fit. The generating policy predates the recalibration and inherits historical design choices. Results can differ against opponents with other play styles.

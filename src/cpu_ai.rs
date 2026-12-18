@@ -3471,7 +3471,7 @@ fn training_action_snapshots_with_context(
             evaluations[index].0 = utility;
         }
     }
-    // The navigator must recommend the same adopted Level 6 action that an
+    // The navigator must recommend the same action that an
     // Orbit seat would actually play. Before H095 product integration this
     // path still called the old staged chooser, so the displayed explanation
     // could describe a different AI from the opponent policy.
@@ -3665,6 +3665,20 @@ pub(crate) fn explain_action_with_profiles_and_skills(
     explain_action_with_context(observation, action, &decision)
 }
 
+pub(crate) fn explain_at_strength(
+    observation: &Observation,
+    action: &Action,
+    level: CpuStrengthLevel,
+) -> DecisionExplanationSnapshot {
+    let decision = CpuDecisionContext::new_with_capabilities_and_skills(
+        observation,
+        OpponentProfiles::product_defaults(),
+        CpuCapabilities::resolve(level),
+        SkillSignals::neutral(),
+    );
+    explain_action_with_context(observation, action, &decision)
+}
+
 fn explain_action_with_context(
     observation: &Observation,
     action: &Action,
@@ -3701,13 +3715,16 @@ fn decision_explanation(
     persona: CpuPersona,
     decision: &CpuDecisionContext,
 ) -> DecisionExplanationSnapshot {
+    let policy_id = if decision.capabilities.level == CpuStrengthLevel::Level7 {
+        "orbit-level7"
+    } else if decision.capabilities.v10_planning {
+        "orbit-level6-v10"
+    } else {
+        "orbit-level5-h095-river"
+    };
     let Some(evaluation) = discard else {
         return DecisionExplanationSnapshot {
-            policy_id: if decision.capabilities.v10_planning {
-                "orbit-level6-v10"
-            } else {
-                "orbit-level5-h095-river"
-            },
+            policy_id,
             evaluation_scope: "打牌・鳴き・リーチ・見送りを同じ半荘returnで比較",
             policy_reasons: unified_policy_reason_strings(observation, action, decision),
             hand_reasons: vec![training_summary(
@@ -3727,11 +3744,7 @@ fn decision_explanation(
     };
     let Some(tile) = action.tile else {
         return DecisionExplanationSnapshot {
-            policy_id: if decision.capabilities.v10_planning {
-                "orbit-level6-v10"
-            } else {
-                "orbit-level5-h095-river"
-            },
+            policy_id,
             evaluation_scope: "打牌・鳴き・リーチ・見送りを同じ半荘returnで比較",
             policy_reasons: unified_policy_reason_strings(observation, action, decision),
             hand_reasons: vec![training_summary(
@@ -3781,11 +3794,7 @@ fn decision_explanation(
     }
 
     DecisionExplanationSnapshot {
-        policy_id: if decision.capabilities.v10_planning {
-            "orbit-level6-v10"
-        } else {
-            "orbit-level5-h095-river"
-        },
+        policy_id,
         evaluation_scope: "打牌・鳴き・リーチ・見送りを同じ半荘returnで比較",
         policy_reasons: unified_policy_reason_strings(observation, action, decision),
         hand_reasons,
@@ -3829,6 +3838,9 @@ fn unified_policy_reason_strings(
             "まず全候補を比較し、有力な候補をさらに詳しく確認します。".to_string()
         },
     ];
+    if decision.capabilities.level == CpuStrengthLevel::Level7 {
+        reasons.extend(explainable_unified::level7::explanation(observation, action, decision));
+    }
     if decision.capabilities.v10_planning {
         reasons.push("残り牌は自分の手牌・河・副露からの推定です。相手の非公開手牌や実際の山は見ていません。".to_string());
         if placement_goal(&decision.public.match_context).is_final_regular_hand {

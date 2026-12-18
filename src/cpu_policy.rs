@@ -17,6 +17,7 @@ pub(crate) enum CpuStrengthLevel {
     Level4,
     Level5,
     Level6,
+    Level7,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -266,7 +267,7 @@ impl CpuCapabilities {
                 abstract_continuation_planning: false,
                 v10_planning: false,
             },
-            CpuStrengthLevel::Level6 => Self {
+            CpuStrengthLevel::Level6 | CpuStrengthLevel::Level7 => Self {
                 level,
                 sequence_flush_reading: false,
                 abstract_continuation_planning: true,

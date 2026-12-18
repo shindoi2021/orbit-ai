@@ -42,8 +42,11 @@ fn main() -> Result<(), orbit_ai::Error> {
 | [関数](../src/lib.rs) | 戻り値（成功時） | 用途 |
 | --- | --- | --- |
 | [discard_position](../src/input.rs)(&position) | Observation | 門前の手牌14枚から打牌用の局面を作る |
-| choose(&obs, level) | Action | CPUが実行する行動を1つ選ぶ。levelは1〜6 |
+| choose(&obs, level) | Action | CPUが実行する行動を1つ選ぶ。levelは1〜7 |
 | analyze(&obs) | Analysis | レベル6の推奨手（`action`）、候補一覧（`candidates`）、解説（`explanation`）を取得する |
+| analyze_with_level(&obs, level) | Analysis | レベル6または7の判断と日本語解説を取得する。ほかのレベルを指定するとエラー |
+
+[レベル7](LEVEL7.md)の選択と解説を同時に表示するときは、`let advice = orbit_ai::analyze_with_level(&obs, 7)?;` で取得した `advice.action` を使います。リーチ宣言の後は、宣言牌の合法手を含む新しい観測を渡してください。
 
 ## ゲームへの組み込み
 
@@ -62,7 +65,7 @@ fn main() -> Result<(), orbit_ai::Error> {
 
 ### 河の順序と他家の反応から聴牌を読む
 
-レベル5・6では、リーチした相手の聴牌率を100%とします。リーチしていない相手には、Orbit AIの自己対戦2,048半荘から求めた[巡目・副露数別の聴牌率](../PROVENANCE.md)を使います。
+レベル5〜7では、リーチした相手の聴牌率を100%とします。リーチしていない相手には、Orbit AIの自己対戦2,048半荘から求めた[巡目・副露数別の聴牌率](../PROVENANCE.md)を使います。
 
 次のいずれかに該当する場合は、[河読みのルール](../src/river_read.rs)で聴牌率を補正します。
 

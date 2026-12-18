@@ -1,4 +1,4 @@
-use orbit_ai::{DiscardPosition, analyze, choose, discard_position, tile_name};
+use orbit_ai::{DiscardPosition, analyze_with_level, choose, discard_position, tile_name};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
@@ -11,8 +11,14 @@ enum Request {
         position: DiscardPosition,
     },
     Analyze {
+        #[serde(default = "default_analysis_level")]
+        level: u8,
         position: DiscardPosition,
     },
+}
+
+fn default_analysis_level() -> u8 {
+    6
 }
 
 fn respond(line: &str) -> Result<Value, Box<dyn std::error::Error>> {
@@ -21,8 +27,8 @@ fn respond(line: &str) -> Result<Value, Box<dyn std::error::Error>> {
             let action = choose(&discard_position(&position)?, level)?;
             json!({"action":action,"tile":action.tile.map(tile_name)})
         }
-        Request::Analyze { position } => {
-            let analysis = analyze(&discard_position(&position)?)?;
+        Request::Analyze { level, position } => {
+            let analysis = analyze_with_level(&discard_position(&position)?, level)?;
             let mut value = serde_json::to_value(&analysis)?;
             value["tile"] = json!(analysis.action.tile.map(tile_name));
             value

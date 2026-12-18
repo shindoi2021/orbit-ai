@@ -24,7 +24,7 @@ impl std::fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-/// Select one of the supplied legal actions at difficulty 1 through 6.
+/// Select one of the supplied legal actions at difficulty 1 through 7.
 ///
 /// Use an observation from a trusted four-player rules engine. The host must
 /// enforce yaku, furiten, turn order and action legality. Only the acting
@@ -37,7 +37,8 @@ pub fn choose(obs: &Observation, level: u8) -> Result<Action, Error> {
         4 => CpuStrengthLevel::Level4,
         5 => CpuStrengthLevel::Level5,
         6 => CpuStrengthLevel::Level6,
-        _ => return Err(Error("level must be 1..=6")),
+        7 => CpuStrengthLevel::Level7,
+        _ => return Err(Error("level must be 1..=7")),
     };
     input::validate(obs)?;
     let legal = obs.legal_actions_method();
@@ -50,7 +51,7 @@ pub fn choose(obs: &Observation, level: u8) -> Result<Action, Error> {
     .ok_or(Error("no legal recommendation"))
 }
 
-/// One physical action and the Level 6 coaching estimates for that action.
+/// One physical action and the coaching estimates for that action.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
@@ -64,7 +65,7 @@ pub struct Candidate {
     pub danger_score: Option<u8>,
 }
 
-/// Decision and Japanese explanation for the same Level 6 action.
+/// Decision and Japanese explanation for the same action.
 #[derive(Debug, Serialize)]
 pub struct Analysis {
     pub action: Action,
@@ -74,11 +75,26 @@ pub struct Analysis {
     pub explanation: serde_json::Value,
 }
 
-/// Analyze a trusted public observation. Coaching always uses Level 6.
+/// Analyze a trusted public observation. Defaults to Level 6 for compatibility.
 pub fn analyze(obs: &Observation) -> Result<Analysis, Error> {
-    let action = choose(obs, 6)?;
+    analyze_with_level(obs, 6)
+}
+
+/// Explain a Level 6 or 7 recommendation using the same policy as [`choose`].
+pub fn analyze_with_level(obs: &Observation, level: u8) -> Result<Analysis, Error> {
+    let strength = match level {
+        6 => CpuStrengthLevel::Level6,
+        7 => CpuStrengthLevel::Level7,
+        _ => return Err(Error("analysis requires level 6 or 7")),
+    };
+    let action = choose(obs, level)?;
     let legal = obs.legal_actions_method();
-    let rows = cpu_ai::training_action_snapshots(obs, &legal);
+    let rows = cpu_ai::training_action_snapshots_with_profiles_and_capabilities(
+        obs,
+        &legal,
+        OpponentProfiles::product_defaults(),
+        cpu_policy::CpuCapabilities::resolve(strength),
+    );
     if rows.len() != legal.len() {
         return Err(Error("candidate count mismatch"));
     }
@@ -95,7 +111,7 @@ pub fn analyze(obs: &Observation) -> Result<Analysis, Error> {
             danger_score: row.danger_score,
         })
         .collect();
-    let mut explanation = cpu_ai::explain_action(obs, &action);
+    let mut explanation = cpu_ai::explain_at_strength(obs, &action, strength);
     explanation.opponent_reads =
         cpu_ai::coaching_opponent_reads(obs, OpponentProfiles::product_defaults(), action.tile);
     let explanation =

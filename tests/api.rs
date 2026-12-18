@@ -15,7 +15,7 @@ fn hand() -> DiscardPosition {
 #[test]
 fn decision_and_advice() {
     let obs = discard_position(&hand()).unwrap();
-    for level in 1..=6 {
+    for level in 1..=7 {
         assert!(
             obs.legal_actions_method()
                 .contains(&choose(&obs, level).unwrap())
@@ -38,7 +38,7 @@ fn decision_and_advice() {
 fn bad_input() {
     let mut p = hand();
     let mut obs = discard_position(&p).unwrap();
-    for level in [0, 7] {
+    for level in [0, 8] {
         assert!(choose(&obs, level).is_err());
     }
     obs.hands[1].push(35);
@@ -68,6 +68,7 @@ fn response() {
         vec![],
     );
     assert_eq!(choose(&obs, 6).unwrap(), ron);
+    assert_eq!(choose(&obs, 7).unwrap(), ron);
 }
 #[test]
 fn cli_recovers() {
@@ -126,5 +127,68 @@ fn hidden_events() {
         value["river_events"] = serde_json::json!([r#"{"type":"start_kyoku"}"#]);
         let both: Observation = serde_json::from_value(value).unwrap();
         assert!(choose(&both, 1).is_err());
+    }
+}
+
+#[test]
+fn level_seven_advice_uses_the_same_policy_and_rejects_hidden_hands() {
+    let mut obs = discard_position(&hand()).unwrap();
+    let advice = analyze_with_level(&obs, 7).unwrap();
+    assert_eq!(advice.action, choose(&obs, 7).unwrap());
+    assert_eq!(advice.explanation["policyId"], "orbit-level7");
+    assert!(
+        advice
+            .candidates
+            .iter()
+            .any(|c| c.action == advice.action && c.score == 100)
+    );
+    assert!(analyze_with_level(&obs, 5).is_err());
+    obs.hands[2].push(88);
+    assert!(choose(&obs, 7).is_err());
+    assert!(analyze_with_level(&obs, 7).is_err());
+}
+
+#[test]
+fn level_seven_example_and_japanese_explanation() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_orbit-ai"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(include_bytes!("../examples/level7.jsonl"))
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let lines: Vec<serde_json::Value> = std::str::from_utf8(&out.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0]["tile"], "1s");
+    assert_eq!(lines[1]["tile"], "8s");
+    assert_eq!(lines[1]["action"], lines[2]["action"]);
+    let explanation = &lines[2]["explanation"];
+    assert_eq!(explanation["policyId"], "orbit-level7");
+    assert!(
+        explanation["policyReasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|reason| reason.as_str().unwrap().contains("現物が手牌に1枚"))
+    );
+    for tile in [72, 100] {
+        let candidate = lines[2]["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["action"]["tile"] == tile)
+            .unwrap();
+        assert_eq!(candidate["shantenAfter"], 2);
+        assert_eq!(candidate["effectiveTiles"], 14);
     }
 }
